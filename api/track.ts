@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from "../lib/vercel.js";
-import { ensureSchema, getSql } from "../lib/db.js";
+import { getSql } from "../lib/db.js";
 import { sendError, setApiHeaders } from "../lib/http.js";
-import { countryOf, readAgent, readSource, trimPath, trimText, visitorHash } from "../lib/track.js";
+import { countryOf, ensureStatsSchema, readAgent, readSource, trimPath, trimText, visitorHash } from "../lib/track.js";
 
 /** 사이트를 보는 사람 누구나 부른다. 로그인은 없고, 받는 값은 전부 자른다. */
 export default async function handler(request: VercelRequest, response: VercelResponse) {
@@ -20,7 +20,6 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const sessionId = trimText(body.sessionId, 40);
     if (!viewId || !sessionId) return ok();
 
-    await ensureSchema();
     const sql = getSql();
 
     if (kind === "leave") {
@@ -69,7 +68,13 @@ export default async function handler(request: VercelRequest, response: VercelRe
     `;
     return ok();
   } catch (error) {
-    console.error(error);
+    // 표가 아직 없으면 그때 한 번만 만들고 조용히 넘어간다.
+    // 평상시에는 DDL 을 돌리지 않는다. 쪽을 열 때마다 불리는 자리이기 때문이다.
+    if ((error as { code?: string })?.code === "42P01") {
+      try { await ensureStatsSchema(); } catch (inner) { console.error(inner); }
+    } else {
+      console.error(error);
+    }
     // 수집이 실패해도 사람에게는 아무 일 없어야 한다.
     setApiHeaders(response);
     return response.status(204).end();

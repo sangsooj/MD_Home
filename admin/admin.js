@@ -28,7 +28,20 @@
       settings.headers["Content-Type"] = "application/json";
       settings.body = JSON.stringify(settings.body);
     }
-    var response = await fetch(path, settings);
+    // 서버가 끝내 답하지 않으면 화면이 빈 채로 멈춘다. 15초에서 끊는다.
+    var stop = new AbortController();
+    var timer = setTimeout(function () { stop.abort(); }, 15000);
+    settings.signal = stop.signal;
+    var response;
+    try {
+      response = await fetch(path, settings);
+    } catch (error) {
+      throw new Error(stop.signal.aborted
+        ? "서버가 답하지 않습니다."
+        : "서버에 닿지 못했습니다.");
+    } finally {
+      clearTimeout(timer);
+    }
     var data = null;
     try { data = await response.json(); } catch (error) { data = null; }
     if (!response.ok || !data || data.ok === false) {

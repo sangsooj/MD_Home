@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "../../lib/vercel.js";
-import { ensureSchema, getSql } from "../../lib/db.js";
+import { getSql } from "../../lib/db.js";
 import { isAuthorized, queryValue, sendError, setApiHeaders } from "../../lib/http.js";
+import { ensureStatsSchema } from "../../lib/track.js";
 
 const RANGES: Record<string, number> = { day: 1, week: 7, month: 30, quarter: 90 };
 
@@ -12,7 +13,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
   if (!isAuthorized(request)) return sendError(response, 401, "로그인이 필요합니다.");
 
   try {
-    await ensureSchema();
+    await ensureStatsSchema();
     const sql = getSql();
 
     const key = queryValue(request.query.range) || "month";

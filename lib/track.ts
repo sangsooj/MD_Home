@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import type { VercelRequest } from "./vercel.js";
+import { getSql } from "./db.js";
 
 /** 하루가 지나면 같은 사람인지 알 수 없도록, 날마다 바뀌는 소금을 쓴다. */
 function dailySalt(): string {
@@ -95,4 +96,72 @@ export function trimPath(value: unknown): string {
   const raw = trimText(value, 300);
   if (!raw.startsWith("/")) return "";
   return raw.split("?")[0]?.split("#")[0]?.slice(0, 200) ?? "";
+}
+
+/**
+ * 통계 표는 공지·관리자 쪽 ensureSchema 와 떼어 둔다.
+ * 거기에 얹으면 로그인 한 번에 DDL 열두 개가 따라붙어 함수가 시간을 넘긴다.
+ * 한 번의 왕복으로 끝내려고 여러 문장을 한꺼번에 보낸다.
+ */
+let statsReady: Promise<void> | undefined;
+
+const STATS_DDL = `
+CREATE TABLE IF NOT EXISTS page_views (
+  view_id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  visitor TEXT NOT NULL DEFAULT '',
+  seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  path TEXT NOT NULL,
+  page_title TEXT NOT NULL DEFAULT '',
+  entry_path TEXT NOT NULL DEFAULT '',
+  from_path TEXT NOT NULL DEFAULT '',
+  referrer_host TEXT NOT NULL DEFAULT '',
+  referrer_kind TEXT NOT NULL DEFAULT 'direct',
+  utm_source TEXT NOT NULL DEFAULT '',
+  utm_medium TEXT NOT NULL DEFAULT '',
+  utm_campaign TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL DEFAULT 'unknown',
+  os TEXT NOT NULL DEFAULT '',
+  browser TEXT NOT NULL DEFAULT '',
+  screen_w INTEGER,
+  country TEXT NOT NULL DEFAULT '',
+  is_returning BOOLEAN NOT NULL DEFAULT FALSE,
+  dwell_ms INTEGER,
+  max_scroll SMALLINT
+);
+CREATE INDEX IF NOT EXISTS page_views_seen_idx ON page_views (seen_at DESC);
+CREATE INDEX IF NOT EXISTS page_views_session_idx ON page_views (session_id, seen_at);
+CREATE INDEX IF NOT EXISTS page_views_path_idx ON page_views (path, seen_at DESC);
+CREATE TABLE IF NOT EXISTS page_events (
+  id BIGSERIAL PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  path TEXT NOT NULL,
+  name TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS page_events_seen_idx ON page_events (seen_at DESC);
+CREATE INDEX IF NOT EXISTS page_events_name_idx ON page_events (name, seen_at DESC);
+DO $$
+BEGIN
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'page_views'::regclass) THEN
+    ALTER TABLE page_views ENABLE ROW LEVEL SECURITY;
+  END IF;
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'page_events'::regclass) THEN
+    ALTER TABLE page_events ENABLE ROW LEVEL SECURITY;
+  END IF;
+END $$;
+`;
+
+export function ensureStatsSchema(): Promise<void> {
+  if (!statsReady) {
+    statsReady = getSql()
+      .unsafe(STATS_DDL)
+      .then(() => undefined)
+      .catch((error) => {
+        statsReady = undefined;
+        throw error;
+      });
+  }
+  return statsReady;
 }
