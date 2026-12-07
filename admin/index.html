@@ -21,6 +21,8 @@
       <span>글 관리</span>
     </a>
     <nav id="bar-nav" class="hidden">
+      <button class="btn line small" type="button" id="to-stats">방문 통계</button>
+      <button class="btn line small hidden" type="button" id="to-list">글 관리</button>
       <a class="btn line small" href="/notices" target="_blank" rel="noopener">공지사항 보기</a>
       <button class="btn line small" type="button" id="to-password">비밀번호 변경</button>
       <button class="btn line small" type="button" id="sign-out">로그아웃</button>
@@ -110,6 +112,24 @@
   </div>
   <div class="notice good hidden" id="list-flash" role="status"></div>
   <div class="rows" id="rows"></div>
+</main>
+
+<!-- 방문 통계 -->
+<main class="wrap hidden" id="view-stats">
+  <div class="head">
+    <div>
+      <h1>방문 통계</h1>
+      <p id="stats-note">사이트에 누가 어떤 길로 들어오는지 봅니다.</p>
+    </div>
+    <div class="range" role="group" aria-label="기간">
+      <button class="btn line small" type="button" data-range="day">오늘</button>
+      <button class="btn line small" type="button" data-range="week">7일</button>
+      <button class="btn line small is-on" type="button" data-range="month">30일</button>
+      <button class="btn line small" type="button" data-range="quarter">90일</button>
+    </div>
+  </div>
+  <div class="notice bad hidden" id="stats-error" role="alert"></div>
+  <div id="stats-body"></div>
 </main>
 
 <!-- 글쓰기 · 고치기 -->

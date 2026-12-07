@@ -107,3 +107,30 @@ main { padding: 48px 0 96px; }
   .wrap { padding: 0 20px; }
   .row .acts { flex-basis: 100%; }
 }
+
+/* ── 방문 통계 ── */
+.range { display: flex; flex-wrap: wrap; gap: 8px; }
+.range .is-on { background: var(--ink); color: #FFFFFF; border-color: var(--ink); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 0 0 36px; }
+.card { border: 2px solid var(--ink); padding: 18px 18px 20px; }
+.card b { display: block; font-size: 30px; font-weight: 900; letter-spacing: -0.03em; color: var(--ink); line-height: 1.15; }
+.card span { display: block; margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--body); }
+.panel { margin: 0 0 36px; }
+.panel h2 { margin: 0 0 4px; font-size: 19px; font-weight: 900; letter-spacing: -0.03em; color: var(--ink); }
+.panel .hint { margin: 0 0 14px; font-size: 14px; color: var(--body); }
+.stat-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.stat-table th, .stat-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+.stat-table th { font-size: 13px; font-weight: 700; color: var(--body); border-bottom: 2px solid var(--ink); white-space: nowrap; }
+.stat-table td.num, .stat-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat-table tr:last-child td { border-bottom: 0; }
+.spark { display: flex; align-items: flex-end; gap: 3px; height: 120px; border-bottom: 2px solid var(--ink); padding: 0 0 0 0; }
+.spark i { flex: 1 1 0; min-width: 2px; background: var(--ink); display: block; }
+.spark i.dim { background: var(--line); }
+.spark-x { display: flex; justify-content: space-between; margin: 8px 0 0; font-size: 12.5px; color: var(--body); }
+.flow { font-size: 14.5px; }
+.flow .arrow { color: var(--body); padding: 0 8px; }
+.empty { margin: 0; padding: 28px 0; font-size: 15px; color: var(--body); }
+@media (max-width: 760px) {
+  .wrap { padding: 0 20px; }
+  .stat-table th, .stat-table td { padding: 9px 8px; font-size: 13.5px; }
+}

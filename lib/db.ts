@@ -73,6 +73,53 @@ export async function ensureSchema(): Promise<void> {
       await sql`REVOKE ALL ON TABLE board_post_assets FROM anon, authenticated`;
       await sql`REVOKE ALL ON SEQUENCE board_posts_id_seq FROM anon, authenticated`;
       await sql`REVOKE ALL ON SEQUENCE board_post_assets_id_seq FROM anon, authenticated`;
+
+      // ── 홈페이지 인입 통계 ───────────────────────────────
+      await sql`
+        CREATE TABLE IF NOT EXISTS page_views (
+          view_id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          visitor TEXT NOT NULL DEFAULT '',
+          seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          path TEXT NOT NULL,
+          page_title TEXT NOT NULL DEFAULT '',
+          entry_path TEXT NOT NULL DEFAULT '',
+          from_path TEXT NOT NULL DEFAULT '',
+          referrer_host TEXT NOT NULL DEFAULT '',
+          referrer_kind TEXT NOT NULL DEFAULT 'direct',
+          utm_source TEXT NOT NULL DEFAULT '',
+          utm_medium TEXT NOT NULL DEFAULT '',
+          utm_campaign TEXT NOT NULL DEFAULT '',
+          device TEXT NOT NULL DEFAULT 'unknown',
+          os TEXT NOT NULL DEFAULT '',
+          browser TEXT NOT NULL DEFAULT '',
+          screen_w INTEGER,
+          country TEXT NOT NULL DEFAULT '',
+          is_returning BOOLEAN NOT NULL DEFAULT FALSE,
+          dwell_ms INTEGER,
+          max_scroll SMALLINT
+        )
+      `;
+      await sql`CREATE INDEX IF NOT EXISTS page_views_seen_idx ON page_views (seen_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS page_views_session_idx ON page_views (session_id, seen_at)`;
+      await sql`CREATE INDEX IF NOT EXISTS page_views_path_idx ON page_views (path, seen_at DESC)`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS page_events (
+          id BIGSERIAL PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          path TEXT NOT NULL,
+          name TEXT NOT NULL,
+          label TEXT NOT NULL DEFAULT ''
+        )
+      `;
+      await sql`CREATE INDEX IF NOT EXISTS page_events_seen_idx ON page_events (seen_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS page_events_name_idx ON page_events (name, seen_at DESC)`;
+      await sql`ALTER TABLE page_views ENABLE ROW LEVEL SECURITY`;
+      await sql`ALTER TABLE page_events ENABLE ROW LEVEL SECURITY`;
+      await sql`REVOKE ALL ON TABLE page_views FROM anon, authenticated`;
+      await sql`REVOKE ALL ON TABLE page_events FROM anon, authenticated`;
+      await sql`REVOKE ALL ON SEQUENCE page_events_id_seq FROM anon, authenticated`;
     })().catch((error) => {
       schemaReady = undefined;
       throw error;

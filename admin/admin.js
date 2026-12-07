@@ -3,13 +3,15 @@
   "use strict";
 
   var el = function (id) { return document.getElementById(id); };
-  var views = ["view-login", "view-setup", "view-password", "view-list", "view-editor"];
+  var views = ["view-login", "view-setup", "view-password", "view-list", "view-editor", "view-stats"];
   var editingId = null;
   var dateFormat = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric" });
 
   function show(id) {
     views.forEach(function (name) { el(name).classList.toggle("hidden", name !== id); });
     el("bar-nav").classList.toggle("hidden", id === "view-login" || id === "view-setup");
+    el("to-stats").classList.toggle("hidden", id === "view-stats");
+    el("to-list").classList.toggle("hidden", id !== "view-stats");
     window.scrollTo(0, 0);
   }
 
@@ -304,6 +306,170 @@
     } finally {
       button.disabled = false;
     }
+  });
+
+  /* ── 방문 통계 ── */
+
+  var statsRange = "month";
+
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function num(value) { return Number(value || 0).toLocaleString("ko-KR"); }
+
+  function seconds(value) {
+    var s = Number(value || 0);
+    if (s < 60) return s + "초";
+    return Math.floor(s / 60) + "분 " + (s % 60) + "초";
+  }
+
+  function table(head, rows, render) {
+    if (!rows || !rows.length) return '<p class="empty">아직 쌓인 기록이 없습니다.</p>';
+    var top = rows.reduce(function (max, row) { return Math.max(max, Number(row._bar || 0)); }, 0) || 1;
+    var body = rows.map(function (row) {
+      var width = Math.round(Number(row._bar || 0) / top * 100);
+      // 칸 안에 네모를 넣으면 브라우저가 표 밖으로 밀어낸다. 줄 자체에 색을 깐다.
+      var tint = "linear-gradient(to right, rgba(255,217,46,.55) " + width + "%, transparent " + width + "%)";
+      return '<tr style="background-image:' + tint + '">' + render(row) + "</tr>";
+    }).join("");
+    return '<table class="stat-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>";
+  }
+
+  function spark(rows, labelOf, title, hint) {
+    if (!rows || !rows.length) return "";
+    var top = rows.reduce(function (max, r) { return Math.max(max, r.views); }, 0) || 1;
+    var bars = rows.map(function (r) {
+      var h = Math.max(2, Math.round(r.views / top * 100));
+      return '<i style="height:' + h + '%" title="' + esc(labelOf(r)) + " · " + num(r.views) + '회"></i>';
+    }).join("");
+    var first = labelOf(rows[0]);
+    var last = labelOf(rows[rows.length - 1]);
+    return '<section class="panel"><h2>' + esc(title) + "</h2>"
+      + '<p class="hint">' + esc(hint) + "</p>"
+      + '<div class="spark">' + bars + "</div>"
+      + '<div class="spark-x"><span>' + esc(first) + "</span><span>" + esc(last) + "</span></div></section>";
+  }
+
+  function day(value) { return String(value || "").slice(5).replace("-", "."); }
+  function month(value) { return String(value || "").slice(0, 7).replace("-", "."); }
+
+  function drawStats(data) {
+    var t = data.totals || {};
+    var pages = (data.pages || []).map(function (r) { return Object.assign({ _bar: r.views }, r); });
+    var sources = (data.sources || []).map(function (r) { return Object.assign({ _bar: r.sessions }, r); });
+    var devices = (data.devices || []).map(function (r) { return Object.assign({ _bar: r.sessions }, r); });
+    var browsers = (data.browsers || []).map(function (r) { return Object.assign({ _bar: r.sessions }, r); });
+    var entries = (data.entries || []).map(function (r) { return Object.assign({ _bar: r.sessions }, r); });
+    var paths = (data.paths || []).map(function (r) { return Object.assign({ _bar: r.moves }, r); });
+    var events = (data.events || []).map(function (r) { return Object.assign({ _bar: r.hits }, r); });
+
+    var deviceName = { pc: "PC", mobile: "휴대폰", tablet: "태블릿", unknown: "알 수 없음" };
+
+    var html = ""
+      + '<div class="cards">'
+      + '<div class="card"><b>' + num(t.views) + "</b><span>본 쪽수</span></div>"
+      + '<div class="card"><b>' + num(t.sessions) + "</b><span>방문</span></div>"
+      + '<div class="card"><b>' + num(t.visitors) + "</b><span>사람 수 (하루 기준)</span></div>"
+      + '<div class="card"><b>' + seconds(t.dwell_sec) + "</b><span>머문 시간</span></div>"
+      + '<div class="card"><b>' + num(t.scroll_pct) + "%</b><span>내려 읽은 정도</span></div>"
+      + "</div>";
+
+    html += spark(data.daily, function (r) { return day(r.on_day); }, "날마다", "고른 기간의 하루치 쪽수입니다.");
+    html += spark(data.weekly, function (r) { return day(r.on_week); }, "주마다", "최근 12주입니다.");
+    html += spark(data.monthly, function (r) { return month(r.on_month); }, "달마다", "최근 12달입니다.");
+
+    html += '<section class="panel"><h2>어떤 기기로 보는가</h2>'
+      + '<p class="hint">방문 수 기준입니다.</p>'
+      + table('<th>기기</th><th class="num">방문</th><th class="num">쪽수</th>', devices, function (r) {
+          return "<td>" + esc(deviceName[r.name] || r.name) + '</td><td class="num">' + num(r.sessions)
+            + '</td><td class="num">' + num(r.views) + "</td>";
+        })
+      + "</section>";
+
+    html += '<section class="panel"><h2>브라우저와 운영체제</h2>'
+      + '<p class="hint">카카오톡·네이버앱으로 들어온 것도 따로 셉니다.</p>'
+      + table('<th>브라우저</th><th>운영체제</th><th class="num">방문</th>', browsers, function (r) {
+          return "<td>" + esc(r.name) + "</td><td>" + esc(r.os) + '</td><td class="num">' + num(r.sessions) + "</td>";
+        })
+      + "</section>";
+
+    html += '<section class="panel"><h2>어디서 들어오는가</h2>'
+      + '<p class="hint">바깥에서 들어온 길입니다. 사이트 안에서의 이동은 빼고 셉니다.</p>'
+      + table('<th>갈래</th><th>출처</th><th class="num">방문</th>', sources, function (r) {
+          return "<td>" + esc(r.kind) + "</td><td>" + esc(r.host) + '</td><td class="num">' + num(r.sessions) + "</td>";
+        })
+      + "</section>";
+
+    html += '<section class="panel"><h2>처음 닿는 쪽</h2>'
+      + '<p class="hint">방문이 시작된 자리입니다.</p>'
+      + table('<th>쪽</th><th class="num">방문</th>', entries, function (r) {
+          return "<td>" + esc(r.path) + '</td><td class="num">' + num(r.sessions) + "</td>";
+        })
+      + "</section>";
+
+    html += '<section class="panel"><h2>어느 쪽을 보는가</h2>'
+      + '<p class="hint">머문 시간과 내려 읽은 정도를 같이 봅니다.</p>'
+      + table('<th>쪽</th><th class="num">쪽수</th><th class="num">방문</th><th class="num">머문 시간</th><th class="num">내려 읽음</th>',
+          pages, function (r) {
+            return "<td>" + esc(r.path) + '</td><td class="num">' + num(r.views)
+              + '</td><td class="num">' + num(r.sessions)
+              + '</td><td class="num">' + seconds(r.dwell_sec)
+              + '</td><td class="num">' + num(r.scroll_pct) + "%</td>";
+          })
+      + "</section>";
+
+    html += '<section class="panel"><h2>어느 메뉴로 옮겨 가는가</h2>'
+      + '<p class="hint">사이트 안에서 눌러 간 길입니다.</p>'
+      + table('<th>길</th><th class="num">횟수</th>', paths, function (r) {
+          return '<td class="flow">' + esc(r.from_path) + '<span class="arrow">→</span>' + esc(r.to_path)
+            + '</td><td class="num">' + num(r.moves) + "</td>";
+        })
+      + "</section>";
+
+    html += '<section class="panel"><h2>눌린 것</h2>'
+      + '<p class="hint">전화, 상담 예약, 특강 배너, 바깥 링크입니다.</p>'
+      + table('<th>갈래</th><th>누른 곳</th><th class="num">횟수</th>', events, function (r) {
+          return "<td>" + esc(r.name) + "</td><td>" + esc(r.label) + '</td><td class="num">' + num(r.hits) + "</td>";
+        })
+      + "</section>";
+
+    var hours = data.hours || [];
+    if (hours.length) {
+      var byHour = [];
+      for (var h = 0; h < 24; h++) {
+        var found = hours.filter(function (r) { return r.hour === h; })[0];
+        byHour.push({ hour: h, views: found ? found.views : 0 });
+      }
+      html += spark(byHour, function (r) { return r.hour + "시"; }, "몇 시에 들어오는가", "서울 시각 기준입니다.");
+    }
+
+    el("stats-body").innerHTML = html;
+  }
+
+  async function loadStats() {
+    say("stats-error", "");
+    el("stats-body").innerHTML = '<p class="empty">불러오는 중…</p>';
+    try {
+      var data = await call("/api/admin/stats?range=" + statsRange);
+      drawStats(data);
+    } catch (error) {
+      el("stats-body").innerHTML = "";
+      say("stats-error", error.message, "notice bad");
+    }
+  }
+
+  el("to-stats").addEventListener("click", function () { show("view-stats"); loadStats(); });
+  el("to-list").addEventListener("click", function () { show("view-list"); });
+  Array.prototype.forEach.call(document.querySelectorAll(".range [data-range]"), function (button) {
+    button.addEventListener("click", function () {
+      statsRange = button.getAttribute("data-range");
+      Array.prototype.forEach.call(document.querySelectorAll(".range [data-range]"), function (other) {
+        other.classList.toggle("is-on", other === button);
+      });
+      loadStats();
+    });
   });
 
   start();
