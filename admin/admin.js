@@ -354,8 +354,9 @@
     if (!rows || !rows.length) return "";
     var top = rows.reduce(function (max, r) { return Math.max(max, r.views); }, 0) || 1;
     var bars = rows.map(function (r) {
-      var h = Math.max(2, Math.round(r.views / top * 100));
-      return '<i style="height:' + h + '%" title="' + esc(labelOf(r)) + " · " + num(r.views) + '회"></i>';
+      var h = r.views ? Math.max(4, Math.round(r.views / top * 100)) : 2;
+      return '<i class="' + (r.views ? "" : "dim") + '" style="height:' + h + '%" title="'
+        + esc(labelOf(r)) + " · " + num(r.views) + '회"></i>';
     }).join("");
     var first = labelOf(rows[0]);
     var last = labelOf(rows[rows.length - 1]);
@@ -363,6 +364,39 @@
       + '<p class="hint">' + esc(hint) + "</p>"
       + '<div class="spark">' + bars + "</div>"
       + '<div class="spark-x"><span>' + esc(first) + "</span><span>" + esc(last) + "</span></div></section>";
+  }
+
+  /* 기록이 있는 날만 그리면 하루 이틀치가 화면을 가득 채운 검은 덩어리가 된다.
+     비어 있는 날·주·달도 자리를 잡아 준다. */
+  function ymd(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")
+      + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function fillSeries(rows, key, count, step) {
+    var found = {};
+    (rows || []).forEach(function (row) { found[String(row[key]).slice(0, 10)] = row; });
+    var now = new Date();
+    var base;
+    if (step === "week") {
+      base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      base.setDate(base.getDate() - ((base.getDay() + 6) % 7));   // 그 주의 월요일
+    } else if (step === "month") {
+      base = new Date(now.getFullYear(), now.getMonth(), 1);
+    } else {
+      base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+    var out = [];
+    for (var i = count - 1; i >= 0; i--) {
+      var d;
+      if (step === "week") d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i * 7);
+      else if (step === "month") d = new Date(base.getFullYear(), base.getMonth() - i, 1);
+      else d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i);
+      var k = ymd(d);
+      var row = found[k];
+      if (!row) { row = { views: 0, sessions: 0 }; row[key] = k; }
+      out.push(row);
+    }
+    return out;
   }
 
   function day(value) { return String(value || "").slice(5).replace("-", "."); }
@@ -389,9 +423,12 @@
       + '<div class="card"><b>' + num(t.scroll_pct) + "%</b><span>내려 읽은 정도</span></div>"
       + "</div>";
 
-    html += spark(data.daily, function (r) { return day(r.on_day); }, "날마다", "고른 기간의 하루치 쪽수입니다.");
-    html += spark(data.weekly, function (r) { return day(r.on_week); }, "주마다", "최근 12주입니다.");
-    html += spark(data.monthly, function (r) { return month(r.on_month); }, "달마다", "최근 12달입니다.");
+    html += spark(fillSeries(data.daily, "on_day", data.days || 30, "day"),
+      function (r) { return day(r.on_day); }, "날마다", "고른 기간의 하루치 쪽수입니다.");
+    html += spark(fillSeries(data.weekly, "on_week", 12, "week"),
+      function (r) { return day(r.on_week); }, "주마다", "최근 12주입니다.");
+    html += spark(fillSeries(data.monthly, "on_month", 12, "month"),
+      function (r) { return month(r.on_month); }, "달마다", "최근 12달입니다.");
 
     html += '<section class="panel"><h2>어떤 기기로 보는가</h2>'
       + '<p class="hint">방문 수 기준입니다.</p>'
