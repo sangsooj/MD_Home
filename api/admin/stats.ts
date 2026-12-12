@@ -4,8 +4,6 @@ import { isAuthorized, queryValue, sendError, setApiHeaders } from "../../lib/ht
 
 const RANGES: Record<string, number> = { day: 1, week: 7, month: 30, quarter: 90 };
 
-export const config = { maxDuration: 30 };
-
 export default async function handler(request: VercelRequest, response: VercelResponse) {
   if (request.method !== "GET") {
     response.setHeader("Allow", "GET");
@@ -18,6 +16,18 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const key = queryValue(request.query.range) || "month";
     const days = RANGES[key] ?? 30;
     const since = `${days} days`;
+
+    // 표가 있는지 먼저 한 번만 묻는다.
+    // 아래 질문들은 한 묶음으로 나가는데, 그중 하나라도 없는 표를 건드리면
+    // 연결이 그 자리에서 멈춰 나머지 답이 영영 오지 않는다.
+    const [probe] = await sql`
+      SELECT to_regclass('public.page_views') IS NOT NULL
+         AND to_regclass('public.page_events') IS NOT NULL AS ready
+    `;
+    if (!probe?.ready) {
+      setApiHeaders(response);
+      return response.status(200).json({ ok: true, needsSetup: true });
+    }
 
     // 열다섯 번 줄줄이 물으면 왕복마다 시간이 쌓여 함수가 시간을 넘긴다.
     // 한꺼번에 보내 한 번의 왕복으로 받는다. 시각은 서울 기준으로 묶는다.
