@@ -466,6 +466,11 @@
     el("stats-body").innerHTML = '<p class="empty">불러오는 중…</p>';
     try {
       var data = await call("/api/admin/stats?range=" + statsRange);
+      if (data.needsSetup) {
+        el("stats-body").innerHTML = '<p class="empty">통계 표가 아직 만들어지지 않았습니다. '
+          + 'Supabase SQL Editor 에서 db/schema.sql 의 page_views · page_events 부분을 한 번 실행해 주세요.</p>';
+        return;
+      }
       drawStats(data);
     } catch (error) {
       el("stats-body").innerHTML = "";
